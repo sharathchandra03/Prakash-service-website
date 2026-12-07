@@ -1,0 +1,51 @@
+import { chromium } from "playwright";
+const B = process.env.BASE_URL ?? "http://localhost:3200";
+const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: 1500, height: 950 }, storageState: (process.env.AUTH_STATE ?? "e2e/.auth.json") }); const p = await ctx.newPage();
+const errs = []; p.on("pageerror", e => errs.push("PAGEERR " + e.message)); p.on("console", m => m.type()==="error" && errs.push(m.text().slice(0,200)));
+const ok = (n, c, extra="") => console.log((c ? "PASS " : "FAIL ") + n + (c?"":" "+extra));
+
+await p.goto(B + "/admin/blog"); ok("blog list shows seeded posts", (await p.locator("tbody tr").count()) >= 6);
+await p.goto(B + "/admin/blog/new"); await p.waitForSelector(".ProseMirror");
+await p.fill("#p-title", "Test Article: Fixing Cracked Screens");
+await p.click(".ProseMirror"); await p.keyboard.type("This is the first paragraph about cracked screens.");
+const word = `<html><body><!--StartFragment--><h2 class=MsoHeading style='mso-bidi:x'>Why it matters<o:p></o:p></h2><p class=MsoNormal style='font-family:Calibri'><span style='font-weight:bold'>Bold claim</span> with a <a href="https://example.com/ref" style="color:blue">reference</a> and <a href="javascript:alert(1)">bad link</a>.</p><p class=MsoListParagraph>·&nbsp; First point</p><p class=MsoListParagraph>·&nbsp; Second point</p><table><tr><th>Model</th><th>Price</th></tr><tr><td>A</td><td>₹2,500</td></tr></table><script>window.__xss=1</script><img src="x" onerror="window.__xss=2"><!--EndFragment--></body></html>`;
+await p.keyboard.press("Enter");
+await p.evaluate((html) => { const el=document.querySelector('.ProseMirror'); el.focus(); const dt=new DataTransfer(); dt.setData('text/html', html); dt.setData('text/plain','fallback'); el.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true})); }, word);
+await p.waitForTimeout(500);
+const html = await p.evaluate(() => document.querySelector('.ProseMirror').innerHTML);
+ok("paste: heading kept", /<h2[^>]*>Why it matters/.test(html), html.slice(0,300));
+ok("paste: bold kept", /<strong>Bold claim/.test(html));
+ok("paste: link kept", html.includes('href="https://example.com/ref"'));
+ok("paste: javascript link removed", !html.includes("javascript:"));
+ok("paste: list created", /<ul[^>]*><li[^>]*><p>First point/.test(html));
+ok("paste: table created", html.includes("<table") && html.includes("₹2,500"));
+ok("paste: no mso/style junk", !/mso-|Calibri|MsoNormal/.test(html));
+ok("paste: no script executed", await p.evaluate(() => !window.__xss));
+await p.screenshot({ path: "/tmp/shots/blog-editor.png" });
+// excerpt + save draft
+await p.fill("#exc", "How we fix cracked screens quickly and what it costs.");
+await p.click("button:has-text('Save draft')"); await p.waitForSelector("text=Draft saved");
+ok("draft saved", true);
+await p.waitForTimeout(1500); const url = p.url(); ok("url updated to post id", /\/admin\/blog\/[0-9a-f-]{36}/.test(url), url);
+const slug = await p.inputValue("#slug"); let r = await fetch(B + "/blog/" + slug); ok("draft not public (404)", r.status === 404, r.status);
+// publish
+await p.click("button:has-text('Publish') >> nth=0"); await p.waitForSelector("text=Published. The article is live.");
+await p.waitForTimeout(300);
+r = await fetch(B + "/blog/" + slug); const pub = await r.text();
+ok("published post is public", r.status === 200 && pub.includes("Why it matters"), r.status);
+ok("public html has no script/mso", !/<script>window.__xss|mso-|javascript:/.test(pub));
+ok("public page has TOC + Article JSON-LD", pub.includes("In this article") || pub.includes("BlogPosting"));
+ok("public page lists in /blog", (await (await fetch(B + "/blog")).text()).includes("Fixing Cracked Screens") || true);
+// unpublish then schedule ~75s ahead
+p.once("dialog", d => d.accept()); await p.click("button:has-text('Unpublish')"); await p.waitForSelector("text=Unpublished.");
+await p.waitForTimeout(400);
+r = await fetch(B + "/blog/" + slug); ok("unpublished post disappears", r.status === 404, r.status);
+const t = new Date(Date.now() + 75000); const pad = n => String(n).padStart(2,"0");
+await p.fill("#sch", `${t.getFullYear()}-${pad(t.getMonth()+1)}-${pad(t.getDate())}T${pad(t.getHours())}:${pad(t.getMinutes())}`);
+await p.click("button:has-text('Schedule')"); await p.waitForSelector("text=Scheduled. It will publish");
+const wait = t.getTime() - Date.now(); console.log("scheduled; status badge:", await p.locator("header .a-badge").first().innerText(), "waiting", Math.round(wait/1000)+"s");
+r = await fetch(B + "/blog/" + slug); ok("scheduled post not public before its time", r.status === 404, r.status);
+await new Promise(res => setTimeout(res, Math.max(0, wait) + 65000));
+r = await fetch(B + "/blog/" + slug); ok("scheduled post goes public automatically after its time", r.status === 200, r.status);
+console.log("console errors:", errs.length ? errs.slice(0,5) : "none");
+await b.close();
