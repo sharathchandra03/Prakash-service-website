@@ -1,8 +1,9 @@
 import Link from "next/link";
-import { Clock } from "lucide-react";
+import { Clock, Star, ArrowUpRight } from "lucide-react";
 import { Icon } from "@/components/ui/icon";
 import { CmsImage } from "@/components/ui/cms-image";
 import { listPosts } from "@/cms/blog-public";
+import { BLOG_SEED } from "@/cms/seed-data";
 import type { Settings } from "@/cms/settings-fields";
 import { cn } from "@/lib/utils";
 
@@ -35,23 +36,48 @@ export function OrbitVisual() {
   );
 }
 
-/** Why Us: trust cards that cascade and float. */
+/** Why Us: four trust tiles plus one featured "proof" card. Each tile bobs gently on its own delay. */
 export function StackVisual({ items }: { items: Chip[] }) {
-  const icons = ["badge-check", "users", "shield-check", "zap", "star"];
+  const icons = ["badge-check", "users", "shield-check", "zap"];
+  const tiles = items.slice(0, 4);
+  const proof = items[4];
   return (
-    <ul className="mx-auto flex w-full max-w-sm flex-col gap-3 lg:max-w-md" aria-label="Why customers trust us">
-      {items.slice(0, 5).map((c, i) => (
-        <li key={i} className={cn("bob", i % 2 ? "lg:ml-10" : "lg:mr-10")} style={d(i * 0.45)}>
-          <div className="card-shell !p-1.5"><div className="card-core flex items-center gap-3 !p-3.5">
-            <span className="icon-tile !size-11 shrink-0"><Icon name={icons[i % icons.length]} /></span>
-            <span className="min-w-0"><span className="block font-display text-base font-extrabold leading-tight text-ink">{c.value}</span><span className="block text-xs font-semibold text-muted">{c.label}</span></span>
-          </div></div>
-        </li>
-      ))}
-    </ul>
+    <div className="relative mx-auto w-full max-w-sm lg:max-w-md" aria-label="Why customers trust us" role="list">
+      <div aria-hidden className="pointer-events-none absolute -inset-4 -z-10 rounded-[2rem] bg-[radial-gradient(closest-side,var(--color-brand-tint),transparent)] opacity-80" />
+      <div className="grid grid-cols-2 gap-3">
+        {tiles.map((c, i) => (
+          <div key={i} role="listitem" className={cn("bob", i % 2 && "mt-5")} style={d(i * 0.45)}>
+            <div className="card-shell h-full !p-1.5"><div className="card-core flex h-full flex-col gap-3 !p-4">
+              <span className="relative grid size-11 place-items-center rounded-2xl bg-brand-tint text-brand-deep">
+                <Icon name={icons[i % icons.length]} size={22} />
+                <span aria-hidden className="absolute -right-1 -top-1 grid size-4 place-items-center rounded-full bg-brand-deep text-[0.6rem] font-extrabold text-white">{i + 1}</span>
+              </span>
+              <span><span className="block font-display text-[0.95rem] font-extrabold leading-tight text-ink">{c.value}</span><span className="mt-1 block text-xs font-semibold text-muted">{c.label}</span></span>
+            </div></div>
+          </div>
+        ))}
+      </div>
+      {proof && (
+        <div role="listitem" className="bob mt-4" style={d(1.8)}>
+          <div className="relative overflow-hidden rounded-3xl bg-brand-deep p-5 text-white shadow-lift">
+            <span aria-hidden className="absolute -right-8 -top-8 size-32 rounded-full border border-white/15" />
+            <span aria-hidden className="absolute -bottom-12 right-6 size-28 rounded-full bg-white/10" />
+            <div className="relative flex items-center gap-4">
+              <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-white/15"><Icon name="star" size={28} /></span>
+              <span className="min-w-0">
+                <span className="block font-display text-xl font-extrabold leading-tight">{proof.value}</span>
+                <span className="mt-1 flex items-center gap-2 text-sm font-semibold text-white/85">
+                  <span className="flex" aria-hidden>{[0, 1, 2, 3, 4].map((n) => <Star key={n} size={14} className="fill-amber-300 text-amber-300" />)}</span>
+                  {proof.label}
+                </span>
+              </span>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
-
 /** How it works: numbered nodes that light up one after another along a line. */
 export function PathVisual({ labels }: { labels: string[] }) {
   const icons = ["calendar-check", "scan-search", "wrench", "package-check", "badge-check"];
@@ -70,33 +96,61 @@ export function PathVisual({ labels }: { labels: string[] }) {
   );
 }
 
-/** Blog: the latest real articles as floating cards. Empty when there are no posts yet. */
+/** Blog: a featured article card with two smaller ones beneath. Uses the latest posts, or the starter topics until posts exist. */
 export async function ArticlesVisual() {
   const { posts } = await listPosts({ perPage: 3 });
-  if (!posts.length) return null;
-  const rot = ["-3deg", "2deg", "-1.5deg"];
+  type Item = { key: string; href?: string; title: string; category: string; minutes: number; imageId: string | null };
+  const items: Item[] = posts.length
+    ? posts.map((p) => ({ key: p.id, href: `/blog/${p.slug}`, title: p.title, category: p.category?.name ?? "", minutes: p.minutes, imageId: p.imageId }))
+    : BLOG_SEED.slice(0, 3).map((b) => ({ key: b.slug, title: b.title, category: b.category, minutes: b.minutes, imageId: null }));
+  const catIcon: Record<string, string> = { Battery: "battery-charging", "Water Damage": "droplets", "Screen Repair": "smartphone", "Laptop Tips": "laptop", Warranty: "shield-check" };
+  const [main, ...rest] = items;
+  const wrap = (it: Item, cls: string, children: React.ReactNode) =>
+    it.href ? <Link href={it.href} className={cls}>{children}</Link> : <div className={cls}>{children}</div>;
   return (
-    <ul className="mx-auto flex w-full max-w-sm flex-col gap-3 lg:max-w-md" aria-label="Latest articles">
-      {posts.map((p, i) => (
-        <li key={p.id} className={cn("bob-r", i === 1 && "lg:ml-8")} style={{ ...d(i * 0.6), "--r": rot[i] } as React.CSSProperties}>
-          <Link href={`/blog/${p.slug}`} className="card-shell block !p-1.5">
-            <span className="card-core flex gap-3 !p-3.5">
-              <span className="relative hidden size-16 shrink-0 overflow-hidden rounded-xl bg-brand-tint sm:grid sm:place-items-center">
-                {p.imageId ? <CmsImage src={`/media/${p.imageId}`} alt="" width={64} height={64} sizes="64px" className="size-full object-cover" /> : <Icon name="file-text" className="text-brand-deep" />}
-              </span>
-              <span className="min-w-0">
-                {p.category && <span className="text-[0.68rem] font-bold uppercase tracking-wider text-brand-deep">{p.category.name}</span>}
-                <span className="block line-clamp-2 font-display text-[0.95rem] font-bold leading-snug text-ink">{p.title}</span>
-                <span className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-muted"><Clock size={12} aria-hidden />{p.minutes} min read</span>
-              </span>
+    <div className="relative mx-auto w-full max-w-sm lg:max-w-md" aria-label="Latest articles" role="list">
+      <div aria-hidden className="pointer-events-none absolute -inset-4 -z-10 rounded-[2rem] bg-[radial-gradient(closest-side,var(--color-brand-tint),transparent)] opacity-80" />
+      <div role="listitem" className="bob">
+        {wrap(main, "card-shell block !p-1.5", (
+          <span className="card-core block overflow-hidden !p-0">
+            <span className="relative grid h-32 place-items-center overflow-hidden bg-brand-deep text-white">
+              {main.imageId
+                ? <CmsImage src={`/media/${main.imageId}`} alt="" width={448} height={128} sizes="(min-width:1024px) 28rem, 90vw" className="size-full object-cover" />
+                : <>
+                    <span aria-hidden className="absolute -left-6 -top-10 size-36 rounded-full border border-white/15" />
+                    <span aria-hidden className="absolute -bottom-14 right-4 size-36 rounded-full bg-white/10" />
+                    <Icon name={catIcon[main.category] ?? "file-text"} size={44} className="relative" />
+                  </>}
+              <span className="absolute left-3 top-3 rounded-full bg-white px-2.5 py-1 text-[0.65rem] font-bold uppercase tracking-wider text-brand-deep">Featured</span>
             </span>
-          </Link>
-        </li>
-      ))}
-    </ul>
+            <span className="flex items-start gap-3 p-4">
+              <span className="min-w-0 flex-1">
+                {main.category && <span className="text-[0.68rem] font-bold uppercase tracking-wider text-brand-deep">{main.category}</span>}
+                <span className="block line-clamp-2 font-display text-base font-extrabold leading-snug text-ink">{main.title}</span>
+                <span className="mt-1.5 inline-flex items-center gap-1 text-xs font-semibold text-muted"><Clock size={12} aria-hidden />{main.minutes} min read</span>
+              </span>
+              <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-full bg-brand-tint text-brand-deep"><ArrowUpRight size={16} /></span>
+            </span>
+          </span>
+        ))}
+      </div>
+      <div className="mt-3 grid grid-cols-2 gap-3">
+        {rest.map((it, i) => (
+          <div key={it.key} role="listitem" className={cn("bob-r", i === 1 && "mt-4")} style={{ ...d(0.6 + i * 0.5), "--r": i ? "1.5deg" : "-1.5deg" } as React.CSSProperties}>
+            {wrap(it, "card-shell block h-full !p-1.5", (
+              <span className="card-core flex h-full flex-col gap-2 !p-3.5">
+                <span className="grid size-9 place-items-center rounded-xl bg-brand-tint text-brand-deep"><Icon name={catIcon[it.category] ?? "file-text"} size={18} /></span>
+                {it.category && <span className="text-[0.65rem] font-bold uppercase tracking-wider text-brand-deep">{it.category}</span>}
+                <span className="line-clamp-3 font-display text-sm font-bold leading-snug text-ink">{it.title}</span>
+                <span className="mt-auto inline-flex items-center gap-1 text-xs font-semibold text-muted"><Clock size={12} aria-hidden />{it.minutes} min</span>
+              </span>
+            ))}
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
-
 /** Contact: live channel cards (links come from Settings). */
 export function ChannelsVisual({ items, s }: { items: Chip[]; s: Settings }) {
   const k = s.contact;

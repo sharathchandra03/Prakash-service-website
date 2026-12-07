@@ -17,7 +17,7 @@ export async function ensureAdmin() {
     password = crypto.randomBytes(12).toString("base64url");
     generated = true;
   }
-  if (password.length < 10) throw new Error("ADMIN_PASSWORD must be at least 10 characters");
+  if (password.length < 8) throw new Error("ADMIN_PASSWORD must be at least 8 characters");
   const hash = await bcrypt.hash(password, 12);
   await query("insert into users (email, full_name, password_hash, role) values ($1,$2,$3,'super_admin')", [email, "Site Owner", hash]);
   console.log(`admin: created super admin ${email}`);
