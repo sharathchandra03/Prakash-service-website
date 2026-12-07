@@ -96,8 +96,11 @@ const _allPostSlugs = unstable_cache(
  * on the first request after its time, with no stale-while-revalidate delay. Tag revalidation on publish still clears everything instantly.
  */
 const bucket = () => Math.floor(Date.now() / 60000);
-export const listPosts = (o: ListOpts) => _listPosts(o, bucket());
-export const listCategories = () => _listCategories(bucket());
-export const getPost = (slug: string) => _getPost(slug, bucket());
-export const relatedPosts = (id: string, categorySlug: string | null) => _relatedPosts(id, categorySlug, bucket());
-export const allPostSlugs = () => _allPostSlugs(bucket());
+const noDb = () => process.env.NODE_ENV === "production" && !process.env.DATABASE_URL && process.env.ALLOW_EMBEDDED_DB !== "1";
+export const listPosts = (o: ListOpts) =>
+  noDb() ? Promise.resolve({ posts: [] as PostCard[], total: 0, page: 1, pages: 1 }) : _listPosts(o, bucket());
+export const listCategories = () => (noDb() ? Promise.resolve([] as { name: string; slug: string; count: number }[]) : _listCategories(bucket()));
+export const getPost = (slug: string) => (noDb() ? Promise.resolve(null) : _getPost(slug, bucket()));
+export const relatedPosts = (id: string, categorySlug: string | null) =>
+  noDb() ? Promise.resolve([] as PostCard[]) : _relatedPosts(id, categorySlug, bucket());
+export const allPostSlugs = () => (noDb() ? Promise.resolve([] as Awaited<ReturnType<typeof _allPostSlugs>>) : _allPostSlugs(bucket()));
